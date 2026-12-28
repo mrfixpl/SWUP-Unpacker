@@ -6,7 +6,7 @@ SWUP Unpacker extracts files from MIB SoftWare UpDate packages for local inspect
 
 ## Desktop app specification
 
-Build a small Python desktop app with PySide6. Keep the existing CLI working and share its extraction code with the GUI. A packaged download should run without the user installing Python, Qt, LZO or the QNX SDK.
+Build a small Python desktop app with Tkinter, ttk and tkinterdnd2. Keep the existing CLI working and share its extraction code with the GUI. A packaged download should run without the user installing Python, Tk, LZO or the QNX SDK.
 
 1. Open a small window with a single drop zone labelled **Drop an .ifs or .img file here**. Clicking it opens a file picker. Support keyboard activation too.
 2. Accept one local file at a time. Inspect its contents before extracting. Explain unsupported formats and multiple-file drops in plain language.
@@ -52,11 +52,12 @@ Use [GitHub Actions](https://docs.github.com/en/actions/reference/runners/github
 | --- | --- | --- |
 | Windows x86-64 | `SWUP-Unpacker-v1.2.3-windows-x64.exe` | Installer containing the bundled app |
 | Linux x86-64 | `SWUP-Unpacker-v1.2.3-linux-x86_64.AppImage` | Portable AppImage |
-| macOS Intel and Apple Silicon | `SWUP-Unpacker-v1.2.3-macos-universal2.dmg` | One universal app bundle in a disk image |
+| macOS Intel | `SWUP-Unpacker-v1.2.3-macos-x86_64.dmg` | Intel app in a disk image |
+| macOS Apple Silicon | `SWUP-Unpacker-v1.2.3-macos-arm64.dmg` | ARM64 app in a disk image |
 
-Bundle the matching native LZO library explicitly and resolve it from the installed app. Review redistribution licenses and include required notices. For [macOS universal2](https://pyinstaller.org/en/stable/feature-notes.html#macos-multi-arch-support), ensure Python, Qt, LZO and all native extensions support both architectures. Test on Intel and Apple Silicon.
+Bundle the matching native LZO library explicitly and resolve it from the installed app. Review redistribution licenses and include required notices. Build separate macOS packages. Verify every native binary, including TkDND, matches the target processor. Test on Intel and Apple Silicon.
 
-Keep signing keys in protected release secrets. Sign and notarize the macOS app and sign the Windows installer for public distribution. Generate and sign the checksum manifest **after** final packaging. Publish it alongside the three assets. Keep the updater and build workflow in sync on asset names.
+Keep signing keys in protected release secrets. Sign and notarize the macOS app and sign the Windows installer for public distribution. Generate and sign the checksum manifest **after** final packaging. Publish it alongside the four assets. Keep the updater and build workflow in sync on asset names.
 
 ## Implementation order and acceptance tests
 

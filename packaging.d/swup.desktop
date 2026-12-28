@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=SWUP Unpacker
+Exec=swup
+Icon=swup
+Categories=Utility;Archiving;
+Terminal=false
