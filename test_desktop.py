@@ -57,6 +57,17 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(report["entries"][-1]["target"], "/dev/shmem")
         self.assertFalse((self.dest / "files/link").is_symlink())
 
+    def test_new_destination(self):
+        new = self.parent / "Brand new folder"
+        with patch("desktop.filedialog.askdirectory", return_value=str(new)) as picker, \
+                patch("desktop.messagebox.askyesno", side_effect=[False, True]):
+            self.assertIsNone(desktop.destination(self.source))
+            self.assertFalse(picker.call_args.kwargs["mustexist"])
+            self.assertFalse(new.exists())
+            dest = desktop.destination(self.source)
+        desktop.extract(self.source, dest, Mock())
+        self.assertTrue((new / self.source.name / "manifest.json").is_file())
+
     def test_cancel_after_collision(self):
         self.dest.write_text("protected")
         with patch("desktop.filedialog.askdirectory", side_effect=[str(self.parent), ""]), \

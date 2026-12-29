@@ -3,7 +3,7 @@ SWUP Unpacker extracts files from MIB SoftWare UpDate packages for local inspect
 
 ## Downloads
 
-[Download SWUP Unpacker from GitHub Releases](https://github.com/mrfixpl/SWUP-Unpacker/releases/latest). Choose the Windows x64 installer, Linux x86-64 AppImage or the macOS disk image for your processor. Version 0.3.0 is unsigned and uses manual updates. The macOS apps have local ad hoc signatures only and are not notarized. Compare your download with the published SHA256SUMS file to check for corruption.
+[Download SWUP Unpacker from GitHub Releases](https://github.com/mrfixpl/SWUP-Unpacker/releases/latest). Choose the Windows x64 installer, Linux x86-64 AppImage or the macOS disk image for your processor. Versions 0.3.0 and 0.3.1 are unsigned and use manual updates. The macOS apps have local ad hoc signatures only and are not notarized. Compare your download with the published SHA256SUMS file to check for corruption.
 
 ## Run the desktop app
 
@@ -26,7 +26,7 @@ py -3.11 -m venv .venv
 .venv\Scripts\python.exe desktop.py
 ```
 
-Drop one local `.ifs` or `.img` file, or click the drop zone to browse. Choose a parent folder and confirm the new output path. The app creates a folder named after the image. Existing files are left untouched. If extraction fails, check the reported path for partial output before retrying.
+Drop one local `.ifs` or `.img` file, or click the drop zone to browse. Select a parent folder or use **New Folder** in the macOS picker, then confirm the output path. The app creates a folder named after the image. Existing files are left untouched. If extraction fails, check the reported path for partial output before retrying.
 
 Stage 2 LZOZ images require the native LZO2 library. Use `brew install lzo` on macOS or `sudo apt install liblzo2-2` on Debian/Ubuntu. Packaged builds include the decoder. Windows and Linux packaging still need native validation.
 
@@ -50,7 +50,11 @@ Run `python -m unittest -v` in the desktop environment. Tests use synthetic imag
 
 ## Build a desktop preview
 
-Run the **Build and release SWUP Unpacker** workflow manually to request Windows x64, Linux x86-64 and separate macOS Intel and Apple Silicon artifacts. Manual runs and pushes to main test and package the app. Only the release job has write access. For the v0.3.0 tag it publishes a single release after validating all four artifacts and their checksums. Native builds require Python 3.13, a C compiler and the platform tools listed in [the workflow](.github/workflows/tests.yml).
+The GitHub workflow runs only the test job on ordinary pushes, pull requests and manual runs. Pushing a version tag such as `v1.2.3` runs the tests inside each packaging job, then publishes after all four packages pass. Intel builds use `macos-15-intel` and Apple Silicon builds use `macos-26`.
+
+The app, installer and desktop launchers use the PNG sizes in `AppIcons/Assets.xcassets/AppIcon.appiconset/`. Keep the 16, 32, 64, 128, 256, 512 and 1024 pixel files in the repository. The build assembles Windows ICO and macOS ICNS containers from these files.
+
+Native builds require Python 3.13, a C compiler and the platform tools listed in [the workflow](.github/workflows/tests.yml).
 
 ```sh
 python -m pip install --only-binary=:all: -r requirements-build.txt
@@ -62,9 +66,9 @@ The build downloads the pinned LZO 2.10 source archive and compiles the safe LZO
 
 ## Release preparation
 
-1. Set the version in `releases.py`. Supply the trusted 32-byte raw Ed25519 public key as `update-key.pub` before building. Keep the private key outside this repository. Tagged builds require a matching `vMAJOR.MINOR.PATCH`. Only v0.3.0 can build without a public key.
-2. Build all four targets. Complete license review, platform signing, macOS notarization and native installation tests before distribution. The unsigned v0.3.0 workflow is deliberately limited to that tag. Configure signing before enabling automatic publication for subsequent tags.
-3. Put the four final assets in `dist/`. In a protected environment, pipe the matching Ed25519 private key in unencrypted PEM format to `python sign_manifest.py` via standard input. Publish `SHA256SUMS` and `SHA256SUMS.sig` alongside the exact packages. Never modify packages after signing the manifest.
+1. Set the version in `releases.py`. Supply the trusted 32-byte raw Ed25519 public key as `update-key.pub` before building. Keep the private key outside this repository. Tagged builds require a matching `vMAJOR.MINOR.PATCH`. Versions v0.3.0 and v0.3.1 are exceptions that ship without a public key.
+2. For signed updates after v0.3.1, configure the protected GitHub environment `release` with the matching Ed25519 PEM private key as `SWUP_SIGNING_KEY`. Restrict access to trusted release tags. The publish job passes this secret to `sign_manifest.py` via standard input. The private key must never be committed.
+3. Build and verify each target locally before pushing a new version tag. Complete platform signing, macOS notarization and license review for public distribution. For v0.3.1 the workflow publishes four packages and unsigned SHA256SUMS. For later versions the workflow signs the checksum manifest only. It attaches all four packages, `SHA256SUMS` and `SHA256SUMS.sig` to a draft before publishing.
 4. Test an upgrade from a previous build containing the same public key. The updater verifies the signed manifest and exact package hash before opening a macOS disk image, launching a Windows installer or staging a Linux AppImage replacement. The Linux helper retains the prior binary as `.previous`. If replacement fails, check the installed version on the next launch and restore the backup as needed.
 
 The first key-enabled build requires manual installation. A preview without a key cannot authenticate an update downloaded from the repository.

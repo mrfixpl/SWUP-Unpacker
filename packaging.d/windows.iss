@@ -1,5 +1,6 @@
 #define Version GetEnv("SWUP_VERSION")
 [Setup]
+SetupIconFile=..\build\swup.ico
 AppId=mrfixpl.SWUP-Unpacker
 AppName=SWUP Unpacker
 AppVersion={#Version}

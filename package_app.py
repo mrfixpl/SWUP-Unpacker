@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 
+import app_icons
 import releases
 
 system = platform.system()
@@ -53,8 +54,8 @@ else:
     with tempfile.TemporaryDirectory(dir="build") as tmp:
         root = Path(tmp) / "AppDir"
         shutil.copytree(folder, root / "usr/bin", symlinks=True)
-        for file in ("swup.desktop", "swup.svg"):
-            shutil.copy2(Path("packaging.d") / file, root)
+        shutil.copy2("packaging.d/swup.desktop", root)
+        shutil.copy2(app_icons.png(256), root / "swup.png")
         (root / "usr/bin/swup").symlink_to("SWUP Unpacker")
         (root / "AppRun").symlink_to("usr/bin/SWUP Unpacker")
         run("build/appimagetool", "--appimage-extract-and-run", root, out, ARCH="x86_64")

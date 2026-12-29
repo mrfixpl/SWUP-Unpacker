@@ -8,6 +8,7 @@ import sys
 import tarfile
 import urllib.request
 
+import app_icons
 import releases
 
 system = platform.system()
@@ -28,7 +29,14 @@ root = build / "lzo-2.10"
 lib = build / {"Windows": "lzo2.dll", "Darwin": "liblzo2.dylib", "Linux": "liblzo2.so.2"}[system]
 src = str(root / "src/lzo1z_d2.c")
 include = str(root / "include")
-options = []
+icon_dir = app_icons.CATALOG.relative_to(Path(__file__).resolve().parent)
+options = ["--add-data", f"{app_icons.png(128)}:{icon_dir.as_posix()}"]
+if system == "Darwin":
+    app_icons.mac_icon(build / "swup.icns")
+    options += ["--icon", str((build / "swup.icns").resolve())]
+elif system == "Windows":
+    app_icons.windows_icon(build / "swup.ico")
+    options += ["--icon", str((build / "swup.ico").resolve())]
 from importlib.metadata import distribution
 for package in ("cffi", "cryptography", "pyinstaller", "tkinterdnd2", "certifi"):
     dist = distribution(package)
@@ -45,7 +53,7 @@ elif system == "Darwin":
 else:
     cmd = ["cc", "-O2", "-shared", "-fPIC", "-I" + include, src, "-o", str(lib)]
 subprocess.run(cmd, check=True)
-if Path("update-key.pub").exists():
+if Path("update-key.pub").exists() and releases.VERSION != "0.3.1":
     if len(Path("update-key.pub").read_bytes()) != 32:
         sys.exit("Expected a raw 32-byte Ed25519 public key")
     options += ["--add-data", str(Path("update-key.pub").resolve()) + ":."]
@@ -53,7 +61,7 @@ if os.getenv("GITHUB_REF_TYPE") == "tag":
     tag = os.getenv("GITHUB_REF_NAME")
     if tag != "v" + releases.VERSION:
         sys.exit("Tag must match releases.VERSION")
-    if tag != "v0.3.0" and not Path("update-key.pub").exists():
+    if tag not in ("v0.3.0", "v0.3.1") and not Path("update-key.pub").exists():
         sys.exit("A trusted public key is required after the manual-update release")
 subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed",
                 "--name", "SWUP Unpacker", "--specpath", "build", "--workpath", f"build/pyi-{arch}",

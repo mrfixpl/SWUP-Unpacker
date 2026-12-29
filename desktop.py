@@ -16,6 +16,7 @@ import webbrowser
 
 from tkinterdnd2 import COPY, DND_FILES, REFUSE_DROP, TkinterDnD
 
+import app_icons
 import engine
 import releases
 import update_ui
@@ -51,7 +52,7 @@ def destination(path):
         raise ValueError("Choose one local .ifs or .img file.")
     fmt = engine.inspect_image(path)
     while True:
-        parent = filedialog.askdirectory(title=f"Choose destination for {path.name}", mustexist=True)
+        parent = filedialog.askdirectory(title=f"Choose destination for {path.name}", mustexist=False)
         if not parent:
             return None
         dest = Path(parent) / path.name
@@ -93,12 +94,17 @@ class Window:
             except (OSError, ValueError):
                 pass
         root.title("SWUP Unpacker")
+        self.icon = tk.PhotoImage(file=str(app_icons.png(128)))
+        if sys.platform != "darwin" or not getattr(sys, "frozen", False):
+            root.iconphoto(True, self.icon)
         root.minsize(432, 302)
         root.protocol("WM_DELETE_WINDOW", self.close)
         body = ttk.Frame(root, padding=(22, 14, 22, 16))
         body.pack(fill="both", expand=True)
         top = ttk.Frame(body)
         top.pack(fill="x")
+        self.badge = self.icon.subsample(4)
+        ttk.Label(top, image=self.badge).pack(side="left", padx=(0, 8))
         ttk.Label(top, text="SWUP Unpacker", font=("TkDefaultFont", 15, "bold")).pack(side="left")
         ttk.Label(top, text="v" + releases.VERSION).pack(side="left", padx=9)
         more = ttk.Menubutton(top, text="•••", width=4)

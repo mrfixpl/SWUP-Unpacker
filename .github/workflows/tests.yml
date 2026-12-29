@@ -1,13 +1,19 @@
 name: Build and release SWUP Unpacker
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: ['**']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   test:
+    if: github.event_name != 'push' || github.ref_type != 'tag'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025-vs2026, macos-15-intel, macos-15]
+        os: [ubuntu-24.04, windows-2025-vs2026, macos-15-intel, macos-26]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.1
@@ -24,12 +30,11 @@ jobs:
       - run: python -c "import desktop"
       - run: python -m unittest -v
   package:
-    needs: test
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025-vs2026, macos-15-intel, macos-15]
+        os: [ubuntu-24.04, windows-2025-vs2026, macos-15-intel, macos-26]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.1
@@ -58,6 +63,8 @@ jobs:
           echo "e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03  build/appimagetool" | sha256sum -c -
           chmod +x build/appimagetool
       - run: 'python -m pip install --only-binary=:all: -r requirements-build.txt'
+      - name: Test release on the packaging interpreter
+        run: python -m unittest -v
       - name: Fetch pinned LZO sources
         shell: bash
         run: |
@@ -97,18 +104,28 @@ jobs:
             dist/*.dmg
   publish:
     needs: package
-    if: github.event_name == 'push' && github.ref == 'refs/tags/v0.3.0'
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    environment: release
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.13'
       - uses: actions/download-artifact@v8.0.2
         with:
           pattern: SWUP-Unpacker-*
           merge-multiple: true
-          path: packages
-      - name: Check all four packages and create checksums
-        working-directory: packages
+          path: dist
+      - name: Validate release version
+        run: test "v$(python -c 'import releases; print(releases.VERSION)')" = "$GITHUB_REF_NAME"
+      - name: Generate unsigned v0.3.1 checksums
+        if: github.ref_name == 'v0.3.1'
+        working-directory: dist
         run: |
           set -euo pipefail
           for suffix in linux-x86_64.AppImage macos-arm64.dmg macos-x86_64.dmg windows-x64.exe; do
@@ -116,12 +133,26 @@ jobs:
             test -s "$file"
             sha256sum "$file" >> SHA256SUMS
           done
-          sha256sum --check SHA256SUMS
-      - name: Stage and publish the unsigned v0.3.0 release
+      - name: Install manifest signing dependency
+        if: github.ref_name != 'v0.3.1'
+        run: 'python -m pip install --only-binary=:all: -r requirements.txt'
+      - name: Sign release checksums
+        if: github.ref_name != 'v0.3.1'
+        env:
+          SIGNING_KEY: ${{ secrets.SWUP_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$SIGNING_KEY" || { echo "::error::Missing SWUP_SIGNING_KEY"; exit 1; }
+          printf '%s' "$SIGNING_KEY" | python sign_manifest.py
+          test -s dist/SHA256SUMS.sig
+      - name: Verify all checksums
+        working-directory: dist
+        run: sha256sum --check SHA256SUMS
+      - name: Stage and publish verified packages
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        working-directory: packages
+        working-directory: dist
         run: |
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
@@ -135,13 +166,25 @@ jobs:
           | macOS 14+ Intel | macos-x86_64.dmg |
           | macOS 14+ Apple Silicon | macos-arm64.dmg |
 
-          **Unsigned release with manual updates.** The macOS apps are ad hoc signed and not notarized. Windows and macOS may show security warnings. SHA256SUMS lets you check download integrity. It is not a signed manifest.
+          The macOS apps are ad hoc signed and not notarized. Windows and macOS may show security warnings.
           NOTES
+          title="SWUP Unpacker $tag"
+          assets=(SHA256SUMS "SWUP-Unpacker-$tag-"{linux-x86_64.AppImage,macos-arm64.dmg,macos-x86_64.dmg,windows-x64.exe})
+          if [[ "$tag" == v0.3.1 ]]; then
+            title+=" (unsigned)"
+            echo >> ../notes.md
+            echo "New in v0.3.1: Create a folder in the destination picker and look for the new yellow SWUP app icon." >> ../notes.md
+            echo >> ../notes.md
+            echo "**Unsigned release.** Install manually. SHA256SUMS checks download integrity and is not digitally signed." >> ../notes.md
+          else
+            assets+=(SHA256SUMS.sig)
+            echo "SHA256SUMS.sig authenticates the checksums in SHA256SUMS." >> ../notes.md
+          fi
           if gh release view "$tag" --json isDraft --jq '.isDraft' > ../draft; then
             test "$(cat ../draft)" = true
           else
-            gh release create "$tag" --verify-tag --draft --title "SWUP Unpacker $tag (unsigned)" --notes-file ../notes.md
+            gh release create "$tag" --verify-tag --draft --title "$title" --notes-file ../notes.md
           fi
-          gh release upload "$tag" --clobber SHA256SUMS "SWUP-Unpacker-$tag-"{linux-x86_64.AppImage,macos-arm64.dmg,macos-x86_64.dmg,windows-x64.exe}
-          test "$(gh release view "$tag" --json assets --jq '.assets | length')" = 5
+          gh release upload "$tag" --clobber "${assets[@]}"
+          test "$(gh release view "$tag" --json assets --jq '.assets | length')" = "${#assets[@]}"
           gh release edit "$tag" --draft=false --latest

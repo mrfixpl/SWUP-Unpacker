@@ -1,7 +1,7 @@
 """Public release metadata only. Never send local file information."""
 import re
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 REPOSITORY = "mrfixpl/SWUP-Unpacker"
 HOME = f"https://github.com/{REPOSITORY}"
 LATEST = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
